@@ -48,35 +48,35 @@
       id: 'hard',
       name: '鬼斧',
       tag: '超越原作',
-      desc: '预警线提前消失，加入虚晃假刀与多段交叉网格；门槛提升至 25%。',
+      desc: '预警线提前淡出，加入虚晃假刀与多段交叉网格；门槛提升至 25%。',
       threshold: 25,
       speedBase: 4.9,
-      spawnBase: 1.0,
-      spawnMin: 0.44,
-      telegraphBase: 0.74,
-      telegraphMin: 0.42,
-      invisChance: 0.48,
-      feintChance: 0.2,
+      spawnBase: 1.05,
+      spawnMin: 0.62,
+      telegraphBase: 0.82,
+      telegraphMin: 0.56,
+      invisChance: 0.45,
+      feintChance: 0.18,
       curseEnabled: false,
       surgeEnabled: true,
-      dashCooldown: 1.25
+      dashCooldown: 1.15
     },
     {
       id: 'shura',
       name: '修罗',
       tag: '极限地狱',
-      desc: '高频瞬发隐形网格 + 25% 假刀 + 幻惑左右反转 + 动态变速 + 无喘息终段；门槛 40%！',
+      desc: '高速闪现刀阵 + 24% 假刀 + 幻惑左右反转 + 动态变速 + 极限终段；门槛 40%！',
       threshold: 40,
       speedBase: 4.55,
-      spawnBase: 0.82,
-      spawnMin: 0.3,
-      telegraphBase: 0.62,
-      telegraphMin: 0.35,
-      invisChance: 0.68,
-      feintChance: 0.26,
+      spawnBase: 0.9,
+      spawnMin: 0.54,
+      telegraphBase: 0.72,
+      telegraphMin: 0.5,
+      invisChance: 0.62,
+      feintChance: 0.24,
       curseEnabled: true,
       surgeEnabled: true,
-      dashCooldown: 1.38
+      dashCooldown: 1.25
     }
   ];
 
@@ -144,6 +144,8 @@
   let playerVx = 0;
   let playerYOffset = 0;
   let playerTilt = 0;
+  let lastMoveDir = 1;
+  let lastSafeX = 0;
   let playerPoly = [];
   let initialArea = 1;
   let currentArea = 1;
@@ -271,6 +273,8 @@
     playerVx = 0;
     playerYOffset = 0;
     playerTilt = 0;
+    lastMoveDir = 1;
+    lastSafeX = 0;
     playerPoly = window.PolyMath.makeTalisman(PLAYER_BASE_W, PLAYER_BASE_H, 16);
     initialArea = window.PolyMath.area(playerPoly);
     currentArea = initialArea;
@@ -335,13 +339,51 @@
     return PHASES.length - 1;
   }
 
+  function getPlayerBounds() {
+    const b = window.PolyMath.bbox(playerPoly);
+    const pad = 6;
+    const minX = -BRIDGE_HALF + pad - b.minX;
+    const maxX = BRIDGE_HALF - pad - b.maxX;
+    if (minX > maxX) return { minX: 0, maxX: 0, bbox: b, width: b.width };
+    return { minX, maxX, bbox: b, width: b.width };
+  }
+
+  function clampPlayerX(x) {
+    const b = getPlayerBounds();
+    return Math.max(b.minX, Math.min(b.maxX, x));
+  }
+
+  function getPlayerMaxSpeed() {
+    const lightnessBonus = 1 + (1 - integrityPct() / 100) * 0.36;
+    return 445 * lightnessBonus;
+  }
+
+  function resetKeys() {
+    keys.left = false;
+    keys.right = false;
+  }
+
   // ===== Dash (瞬步) =====
   function triggerDash() {
     if (state !== 'playing') return;
     if (dashCooldown > 0 || dashTimer > 0) return;
+    const bounds = getPlayerBounds();
+    let dir = 0;
     const rawDir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    const dir = rawDir !== 0 ? (curseActive ? -rawDir : rawDir) : (playerVx >= 0 ? 1 : -1);
+    if (rawDir !== 0) {
+      dir = curseActive ? -rawDir : rawDir;
+    } else if (pointerActive && pointerTargetX !== null) {
+      const mapped = curseActive ? -pointerTargetX : pointerTargetX;
+      dir = mapped >= playerX ? 1 : -1;
+    } else {
+      dir = Math.abs(playerVx) > 25 ? (playerVx > 0 ? 1 : -1) : lastMoveDir;
+    }
+    // Avoid wasting a dash directly into a bridge wall
+    if (dir < 0 && playerX <= bounds.minX + 6) dir = 1;
+    if (dir > 0 && playerX >= bounds.maxX - 6) dir = -1;
+
     dashDir = dir;
+    lastMoveDir = dir;
     dashTimer = 0.16;
     dashCooldown = selectedDiff.dashCooldown;
     dashUsedCount++;
@@ -349,7 +391,9 @@
     spawnInkBurst(playerX, 0, 8, '#f3ead8');
   }
 
-  // ===== Pattern Generator (6 Escalating Phases) =====
+  // ===== Fairness-Guaranteed Pattern Generator (6 Escalating Phases) =====
+  // Every real slash obeys |sin(angle)| >= 0.68 (never an undodgeable horizontal wall)
+  // and leaves a reachable safe X-corridor wider than the player's live polygon bbox!
   function spawnSlashPattern() {
     const p = currentPhase();
     const diff = selectedDiff;
@@ -358,11 +402,102 @@
       diff.telegraphMin,
       diff.telegraphBase - progress * (diff.telegraphBase - diff.telegraphMin)
     );
+    const intervalBase = diff.spawnBase - progress * (diff.spawnBase - diff.spawnMin);
+    const nextInterval = Math.max(diff.spawnMin, intervalBase * (0.94 + Math.random() * 0.16));
+
+    const bounds = getPlayerBounds();
+    const b = bounds.bbox;
+    const halfSpan = Math.max(24, b.width * 0.5);
+    const centOffset = (b.minX + b.maxX) * 0.5;
+    const safeMargin = diff.id === 'easy' ? 46 : (diff.id === 'normal' ? 36 : (diff.id === 'hard' ? 28 : 22));
+    const safeHalf = halfSpan + safeMargin;
+
+    // Pick a reachable safe anchor X (player center coordinate where paper fits cleanly!)
+    const maxSpeed = getPlayerMaxSpeed();
+    const maxTravel = Math.max(95, maxSpeed * 0.62 * Math.max(0.45, baseTele));
+    const safeMin = bounds.minX;
+    const safeMax = bounds.maxX;
+    const reachLo = Math.max(safeMin, lastSafeX - maxTravel);
+    const reachHi = Math.min(safeMax, lastSafeX + maxTravel);
+    let safeX = reachLo + Math.random() * Math.max(0, reachHi - reachLo);
+    // Keep slightly varied so player can't camp at one spot forever
+    if (Math.abs(safeX - playerX) < 38 && safeMax - safeMin > 120) {
+      const nudge = (playerX > 0 ? -1 : 1) * (58 + Math.random() * 48);
+      safeX = Math.max(reachLo, Math.min(reachHi, playerX + nudge));
+    }
+    const safeCenterWorldX = safeX + centOffset;
+    lastSafeX = safeX;
+
+    // Minimum clearance from line (ox, oy, angle) to the safe box at y ∈ [b.minY, b.maxY]
+    const clearsSafeBox = (ox, oy, angle) => {
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      // Must be steep enough that dodging horizontally is always physically meaningful
+      if (Math.abs(dy) < 0.68) return false;
+      const boxMinX = safeCenterWorldX - safeHalf;
+      const boxMaxX = safeCenterWorldX + safeHalf;
+      const boxMinY = b.minY - 8;
+      const boxMaxY = b.maxY + 8;
+      // Compute line intersection X at top & bottom of player bbox (since |dy| >= 0.68)
+      const xTop = ox + ((boxMinY - oy) / dy) * dx;
+      const xBot = ox + ((boxMaxY - oy) / dy) * dx;
+      const lineMinX = Math.min(xTop, xBot);
+      const lineMaxX = Math.max(xTop, xBot);
+      // Safe if line stays completely left OR completely right of the safe corridor
+      return lineMaxX < boxMinX || lineMinX > boxMaxX;
+    };
 
     const makeSlash = (ox, oy, angle, opts = {}) => {
       const isFeint = !!opts.feint;
       const isInvis = !isFeint && !!opts.invis;
       const dur = opts.telegraph || baseTele;
+
+      // Enforce guaranteed safe-zone clearance on ALL real slashes
+      if (!isFeint) {
+        let a = angle;
+        // Clamp angle steepness so no real slash is near-horizontal
+        if (Math.abs(Math.sin(a)) < 0.68) {
+          const sign = Math.cos(a) >= 0 ? 1 : -1;
+          a = Math.PI / 2 - sign * 0.72;
+        }
+        let targetOx = ox;
+        if (!clearsSafeBox(targetOx, oy, a)) {
+          if (opts.strictSkip) return false;
+          // Push slash cleanly to the nearer side outside the safe corridor
+          const pushRight = targetOx >= safeCenterWorldX;
+          const dx = Math.cos(a);
+          const dy = Math.sin(a);
+          const xTopOff = ((b.minY - 8 - oy) / dy) * dx;
+          const xBotOff = ((b.maxY + 8 - oy) / dy) * dx;
+          const extra = pushRight
+            ? -Math.min(xTopOff, xBotOff) + safeHalf + 12
+            : -Math.max(xTopOff, xBotOff) - safeHalf - 12;
+          targetOx = safeCenterWorldX + extra;
+        }
+        // Keep inside visible bridge so slashes feel grounded
+        if (targetOx < -BRIDGE_HALF - 40 || targetOx > BRIDGE_HALF + 40) {
+          if (opts.strictSkip) return false;
+        }
+        slashes.push({
+          ox: targetOx,
+          oy,
+          dx: Math.cos(a),
+          dy: Math.sin(a),
+          angle: a,
+          telegraphTotal: dur,
+          timer: dur,
+          invis: isInvis,
+          invisFadeAt: opts.invisFadeAt || (dur * 0.44),
+          feint: false,
+          executed: false,
+          lifeAfter: 0.22,
+          heavy: !!opts.heavy,
+          width: opts.heavy ? 12 : 7
+        });
+        return true;
+      }
+
+      // Feints can appear anywhere (including right on top of the safe zone as a bluff!)
       slashes.push({
         ox,
         oy,
@@ -371,18 +506,18 @@
         angle,
         telegraphTotal: dur,
         timer: dur,
-        invis: isInvis,
-        invisFadeAt: opts.invisFadeAt || (dur * 0.48),
-        feint: isFeint,
+        invis: false,
+        invisFadeAt: 0,
+        feint: true,
         executed: false,
-        lifeAfter: 0.24,
-        heavy: !!opts.heavy,
-        width: opts.heavy ? 12 : 7
+        lifeAfter: 0.22,
+        heavy: false,
+        width: 7
       });
+      return true;
     };
 
-    const aimJitter = (range) => playerX + (Math.random() * 2 - 1) * range;
-    const wantInvis = () => Math.random() < diff.invisChance * (p >= 3 ? 1.15 : 0.4);
+    const wantInvis = () => Math.random() < diff.invisChance * (p >= 3 ? 1.05 : 0.4);
     const wantFeint = () => p >= 2 && Math.random() < diff.feintChance;
 
     // Trigger visual samurai stance
@@ -391,112 +526,129 @@
     audio.playTelegraph(p >= 4 || diff.id === 'shura');
 
     if (p === 0) {
-      // 序之型：单刀直斩 (Vertical or gently tilted)
-      const x = Math.max(-BRIDGE_HALF + 30, Math.min(BRIDGE_HALF - 30, aimJitter(115)));
-      const tilt = (Math.random() - 0.5) * 0.32;
-      makeSlash(x, 0, Math.PI / 2 + tilt);
+      // 序之型：单刀直斩（直击玩家当前位置附近，但保证 safeX 安全）
+      const tilt = (Math.random() - 0.5) * 0.28;
+      makeSlash(playerX + centOffset, 0, Math.PI / 2 + tilt);
     } else if (p === 1) {
-      // 破之型：斜斩 + 偶尔横切
-      if (Math.random() < 0.72) {
-        const x = aimJitter(90);
-        const angle = (Math.random() < 0.5 ? 1 : -1) * (0.42 + Math.random() * 0.48);
-        makeSlash(x, (Math.random() - 0.5) * 45, angle);
+      // 破之型：斜斩 + 双刀夹道（留足安全宽）
+      if (Math.random() < 0.62) {
+        const sign = Math.random() < 0.5 ? 1 : -1;
+        const angle = Math.PI / 2 + sign * (0.35 + Math.random() * 0.38);
+        makeSlash(playerX + centOffset, 0, angle);
       } else {
-        // Vertical pair framing a corridor
-        const gapCenter = (Math.random() * 2 - 1) * (BRIDGE_HALF - 95);
-        const gapHalf = diff.id === 'easy' ? 88 : (diff.id === 'shura' ? 60 : 72);
-        makeSlash(gapCenter - gapHalf, 0, Math.PI / 2);
-        makeSlash(gapCenter + gapHalf, 0, Math.PI / 2);
+        // Framed vertical corridor strictly around safeX
+        makeSlash(safeCenterWorldX - safeHalf - 16, 0, Math.PI / 2);
+        makeSlash(safeCenterWorldX + safeHalf + 16, 0, Math.PI / 2);
       }
     } else if (p === 2) {
-      // 双之型：二刀流 X-cut / staggered pincers
-      const cx = aimJitter(65);
+      // 双之型：二刀流 X-cut（交点远离安全区） / 左右交错
+      const aimX = Math.abs(playerX - safeX) > safeHalf * 0.8 ? playerX + centOffset : (safeCenterWorldX + (safeX > 0 ? -1 : 1) * (safeHalf + 50));
       if (Math.random() < 0.55) {
-        const ang = 0.58 + Math.random() * 0.25;
-        makeSlash(cx, -12 + (Math.random() - 0.5) * 30, ang, { invis: wantInvis() });
-        makeSlash(cx, -12 + (Math.random() - 0.5) * 30, -ang, { telegraph: baseTele + 0.08, invis: wantInvis() });
+        const ang = Math.PI / 2 + 0.46;
+        const ang2 = Math.PI / 2 - 0.46;
+        makeSlash(aimX, -8, ang, { invis: wantInvis() });
+        makeSlash(aimX, -8, ang2, { telegraph: baseTele + 0.08, invis: wantInvis() });
       } else {
-        // Staggered left-right double strike
-        const off = 68 + Math.random() * 40;
-        makeSlash(cx - off * 0.5, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.25);
-        makeSlash(cx + off * 0.5, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.25, {
-          telegraph: baseTele + 0.14,
-          feint: wantFeint()
+        makeSlash(safeCenterWorldX - safeHalf - 20, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.24);
+        makeSlash(safeCenterWorldX + safeHalf + 20, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.24, {
+          telegraph: baseTele + 0.1,
+          invis: wantInvis()
         });
+        if (wantFeint()) {
+          makeSlash(safeCenterWorldX, 0, Math.PI / 2, { feint: true, telegraph: baseTele * 0.9 });
+        }
       }
     } else if (p === 3) {
-      // 幻之型：虚晃假刀 + 隐形居合
+      // 幻之型：虚晃假刀 + 隐形居合（安全区真实存在）
       if (diff.curseEnabled && !curseTriggeredOnce && distance < 142) {
         triggerMirrorCurse();
       }
       if (wantFeint()) {
-        const fakeX = playerX;
-        const realX = Math.max(-BRIDGE_HALF + 35, Math.min(BRIDGE_HALF - 35, playerX + (Math.random() < 0.5 ? -95 : 95)));
-        makeSlash(fakeX, 0, Math.PI / 2, { feint: true, telegraph: baseTele * 0.9 });
-        makeSlash(realX, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.45, {
+        makeSlash(safeCenterWorldX, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.2, {
+          feint: true,
+          telegraph: baseTele * 0.92
+        });
+        const realSide = Math.random() < 0.5 ? -1 : 1;
+        makeSlash(safeCenterWorldX + realSide * (safeHalf + 18), 0, Math.PI / 2 + realSide * 0.22, {
           invis: true,
           telegraph: baseTele * 1.05,
           heavy: true
         });
       } else {
-        const angle = (Math.random() - 0.5) * 1.65;
-        makeSlash(aimJitter(55), (Math.random() - 0.5) * 40, angle, {
+        const sign = Math.random() < 0.5 ? 1 : -1;
+        makeSlash(safeCenterWorldX + sign * (safeHalf + 24), 0, Math.PI / 2 + sign * 0.36, {
           invis: true,
-          invisFadeAt: baseTele * 0.55,
+          invisFadeAt: baseTele * 0.5,
           heavy: Math.random() < 0.4
         });
         if (diff.id === 'hard' || diff.id === 'shura') {
-          makeSlash(aimJitter(120), 0, Math.PI / 2, { telegraph: baseTele + 0.18, invis: wantInvis() });
+          makeSlash(safeCenterWorldX - sign * (safeHalf + 28), 0, Math.PI / 2 - sign * 0.18, {
+            telegraph: baseTele + 0.14,
+            invis: wantInvis()
+          });
         }
       }
     } else if (p === 4) {
-      // 灭之型：网格阵斩 (criss-cross shrinking diamond zones)
-      const baseX = (Math.random() - 0.5) * 70;
-      const count = diff.id === 'shura' ? 3 : 2;
-      const gap = diff.id === 'shura' ? 92 : 112;
-      for (let i = -1; i <= 1; i++) {
-        if (count === 2 && i === 0) continue;
-        makeSlash(baseX + i * gap, 0, 0.72, { invis: wantInvis(), telegraph: baseTele });
-        makeSlash(baseX + i * gap, 0, -0.72, { invis: wantInvis(), telegraph: baseTele + 0.09 });
-      }
+      // 灭之型：安全通道网格阵斩（绝不封死全桥！）
+      makeSlash(safeCenterWorldX - safeHalf - 18, 0, Math.PI / 2 + 0.28, { invis: wantInvis(), telegraph: baseTele });
+      makeSlash(safeCenterWorldX + safeHalf + 18, 0, Math.PI / 2 - 0.28, { invis: wantInvis(), telegraph: baseTele });
+      makeSlash(safeCenterWorldX - safeHalf - 78, 0, Math.PI / 2 - 0.36, {
+        invis: wantInvis(),
+        telegraph: baseTele + 0.1,
+        strictSkip: true
+      });
+      makeSlash(safeCenterWorldX + safeHalf + 78, 0, Math.PI / 2 + 0.36, {
+        invis: wantInvis(),
+        telegraph: baseTele + 0.1,
+        strictSkip: true
+      });
       if (wantFeint()) {
-        makeSlash(playerX, 0, Math.PI / 2, { feint: true, telegraph: baseTele * 0.85 });
+        makeSlash(safeCenterWorldX, 0, Math.PI / 2 + (Math.random() - 0.5) * 0.3, {
+          feint: true,
+          telegraph: baseTele * 0.85
+        });
       }
     } else {
-      // 终之型：修罗狂斩 (Zero-breather barrage!)
+      // 终之型：修罗狂斩（快、狠、但每一波都有可跑到的真实缝隙！）
       const roll = Math.random();
-      if (roll < 0.42) {
-        // Triple converging fan
-        const cx = aimJitter(55);
-        makeSlash(cx, 0, Math.PI / 2, { heavy: true, invis: wantInvis() });
-        makeSlash(cx, 0, Math.PI / 2 + 0.58, { telegraph: baseTele + 0.06, invis: wantInvis() });
-        makeSlash(cx, 0, Math.PI / 2 - 0.58, { telegraph: baseTele + 0.12, invis: wantInvis() });
-      } else if (roll < 0.76) {
-        // Rapid diagonal scissors aimed straight at player
-        const s = Math.random() < 0.5 ? 1 : -1;
-        makeSlash(playerX + s * 44, 0, Math.PI / 2 - s * 0.28, { telegraph: baseTele * 0.9, invis: wantInvis() });
-        makeSlash(playerX - s * 10, 0, s * 0.62, { telegraph: baseTele * 0.96, heavy: true, invis: diff.id === 'shura' });
-        if (diff.id === 'shura') {
-          makeSlash(playerX, 0, 0.08 * s, { feint: Math.random() < 0.35, telegraph: baseTele * 0.82 });
+      if (roll < 0.45) {
+        // Converging gates flanking safeX
+        makeSlash(safeCenterWorldX - safeHalf - 12, 0, Math.PI / 2 + 0.18, { heavy: true, invis: wantInvis() });
+        makeSlash(safeCenterWorldX + safeHalf + 12, 0, Math.PI / 2 - 0.18, { heavy: true, invis: wantInvis() });
+        if (diff.id === 'shura' && wantFeint()) {
+          makeSlash(safeCenterWorldX, 0, 0.06 * (Math.random() < 0.5 ? 1 : -1), {
+            feint: true,
+            telegraph: baseTele * 0.82
+          });
         }
+      } else if (roll < 0.78) {
+        // Steep diagonal blades sweeping left & right around safeX
+        const s = Math.random() < 0.5 ? 1 : -1;
+        makeSlash(safeCenterWorldX + s * (safeHalf + 16), 0, Math.PI / 2 + s * 0.42, {
+          telegraph: baseTele,
+          invis: wantInvis(),
+          heavy: true
+        });
+        makeSlash(safeCenterWorldX - s * (safeHalf + 34), 0, Math.PI / 2 - s * 0.32, {
+          telegraph: baseTele + 0.08,
+          invis: diff.id === 'shura' && wantInvis()
+        });
       } else {
-        // Vertical prison with tiny safe lane
-        const safe = (Math.random() * 2 - 1) * (BRIDGE_HALF - 70);
-        const safeHalf = diff.id === 'shura' ? 52 : 64;
-        makeSlash(safe - safeHalf, 0, Math.PI / 2, { heavy: true });
-        makeSlash(safe + safeHalf, 0, Math.PI / 2, { heavy: true });
+        // Tight vertical corridor straight at safeX
+        makeSlash(safeCenterWorldX - safeHalf - 10, 0, Math.PI / 2, { heavy: true });
+        makeSlash(safeCenterWorldX + safeHalf + 10, 0, Math.PI / 2, { heavy: true });
         if (diff.id === 'shura') {
-          makeSlash(safe + (Math.random() - 0.5) * 20, -25, (Math.random() - 0.5) * 0.6, {
-            telegraph: baseTele + 0.16,
-            invis: true
+          makeSlash(safeCenterWorldX + (safeX > 0 ? -1 : 1) * (safeHalf + 68), 0, Math.PI / 2 + 0.24, {
+            telegraph: baseTele + 0.12,
+            invis: true,
+            strictSkip: true
           });
         }
       }
     }
 
-    // Schedule next wave
-    const interval = diff.spawnBase - progress * (diff.spawnBase - diff.spawnMin);
-    slashSpawnTimer = Math.max(diff.spawnMin, interval * (0.9 + Math.random() * 0.22));
+    // Never allow spawn interval shorter than telegraph minus a tiny overlap on intense phases
+    slashSpawnTimer = Math.max(nextInterval, baseTele * (p >= 4 ? 0.86 : 0.96));
   }
 
   function triggerMirrorCurse() {
@@ -653,7 +805,7 @@
 
   function showResult(cleared) {
     state = 'result';
-    const pct = cleared ? integrityPct() : Math.min(integrityPct(), noHitMode ? integrityPct() : integrityPct());
+    const pct = integrityPct();
     const rank = window.PolyMath.computeRank(pct, selectedDiff.threshold, cleared, hitsTaken === 0);
     const saved = window.DuoStorage.saveResult(GAME_ID, selectedDiff.id, {
       pct: Math.round(pct * 10) / 10,
@@ -831,28 +983,30 @@
     }
 
     // Movement: lighter paper = slightly faster!
-    const lightnessBonus = 1 + (1 - pct / 100) * 0.36;
-    const maxSpeed = 415 * lightnessBonus;
+    const maxSpeed = getPlayerMaxSpeed();
     dashCooldown = Math.max(0, dashCooldown - dt);
     dashBtn.classList.toggle('cooling', dashCooldown > 0);
 
     if (dashTimer > 0) {
       dashTimer -= dt;
-      playerVx = dashDir * 820;
+      playerVx = dashDir * 860;
       afterimages.push({ x: playerX, poly: playerPoly, alpha: 0.55 });
     } else if (pointerActive && pointerTargetX !== null) {
       const mapped = curseActive ? -pointerTargetX : pointerTargetX;
       const diffX = mapped - playerX;
-      playerVx = Math.max(-maxSpeed * 1.25, Math.min(maxSpeed * 1.25, diffX * 15));
+      playerVx = Math.max(-maxSpeed * 1.4, Math.min(maxSpeed * 1.4, diffX * 16));
+      if (Math.abs(playerVx) > 25) lastMoveDir = playerVx > 0 ? 1 : -1;
     } else {
       let input = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       if (curseActive) input = -input;
+      if (input !== 0) lastMoveDir = input;
       const targetVx = input * maxSpeed;
-      playerVx += (targetVx - playerVx) * Math.min(1, dt * 18);
+      playerVx += (targetVx - playerVx) * Math.min(1, dt * 20);
     }
 
-    playerX = Math.max(-BRIDGE_HALF + 18, Math.min(BRIDGE_HALF - 18, playerX + playerVx * dt));
-    playerTilt += (playerVx / 900 - playerTilt) * Math.min(1, dt * 14);
+    playerX = clampPlayerX(playerX + playerVx * dt);
+    // Keep tilt subtle so visual silhouette stays faithful to polygon hitbox
+    playerTilt += (Math.max(-0.075, Math.min(0.075, playerVx / 4800)) - playerTilt) * Math.min(1, dt * 14);
 
     for (let i = afterimages.length - 1; i >= 0; i--) {
       afterimages[i].alpha -= dt * 3.8;
@@ -1192,9 +1346,9 @@
       const t = 1 - sl.timer / sl.telegraphTotal; // 0 -> 1
       let alpha = 0.85;
 
-      // Invisible slash fades out midway!
+      // Invisible slash fades down to a faint readable shimmer instead of vanishing completely
       if (sl.invis && sl.timer < sl.invisFadeAt) {
-        alpha = Math.max(0.03, (sl.timer / sl.invisFadeAt) * 0.3);
+        alpha = Math.max(0.14, (sl.timer / sl.invisFadeAt) * 0.38);
       }
       // Feint flickers suspiciously near end
       if (sl.feint && t > 0.65) {
@@ -1368,6 +1522,15 @@
     ctx.lineWidth = 3.2;
     ctx.stroke();
 
+    // Mirror-curse indicator above player so inversion is unmistakable
+    if (curseActive) {
+      ctx.fillStyle = '#ff99c8';
+      ctx.font = '900 18px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⇄ 惑', 0, -PLAYER_BASE_H - 18);
+    }
+
     // Dash cooldown ring under player
     if (dashCooldown > 0) {
       const ratio = 1 - dashCooldown / selectedDiff.dashCooldown;
@@ -1468,8 +1631,11 @@
   function updatePointer(clientX) {
     const s = getScale();
     const logical = (clientX - W * 0.5) / s;
-    pointerTargetX = Math.max(-BRIDGE_HALF + 18, Math.min(BRIDGE_HALF - 18, logical));
+    pointerTargetX = Math.max(-BRIDGE_HALF, Math.min(BRIDGE_HALF, logical));
   }
+
+  window.addEventListener('blur', resetKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetKeys(); });
 
   canvas.addEventListener('pointerdown', e => {
     if (state !== 'playing') return;

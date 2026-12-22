@@ -44,31 +44,31 @@
       id: 'hard',
       name: 'HARD',
       tag: '超越原作 · 142 BPM',
-      desc: '预警光束提前熄灭，混入虚影假激光与双倍旋转刃；门槛 25%。',
+      desc: '预警光束提前淡出，混入虚影假激光与旋转切割刃；门槛 25%。',
       threshold: 25,
       bpm: 142,
       speedBase: 4.95,
-      invisChance: 0.52,
-      ghostChance: 0.22,
+      invisChance: 0.46,
+      ghostChance: 0.2,
       invertEnabled: false,
       rollEnabled: true,
-      beatsPerWave: [2, 1, 1, 1, 1, 1],
-      dashCooldown: 1.15
+      beatsPerWave: [2, 2, 2, 2, 1, 1],
+      dashCooldown: 1.05
     },
     {
       id: 'extreme',
       name: 'OVERCLOCK',
       tag: '极限地狱 · 158 BPM',
-      desc: '158 BPM 高频瞬发激光网 + 信号反转 + 视角滚转 + 零喘息终段；门槛 40%！',
+      desc: '158 BPM 高速节拍激光网 + 信号反转 + 视角滚转 + 极限超频终段；门槛 40%！',
       threshold: 40,
       bpm: 158,
       speedBase: 4.65,
-      invisChance: 0.72,
-      ghostChance: 0.28,
+      invisChance: 0.62,
+      ghostChance: 0.25,
       invertEnabled: true,
       rollEnabled: true,
-      beatsPerWave: [1, 1, 1, 1, 1, 1],
-      dashCooldown: 1.28
+      beatsPerWave: [2, 2, 2, 2, 2, 1],
+      dashCooldown: 1.15
     }
   ];
 
@@ -149,6 +149,8 @@
   // Player state
   let px = 0, py = 20;
   let pvx = 0, pvy = 0;
+  let lastMoveDirX = 1, lastMoveDirY = 0;
+  let lastSafe = { x: 0, y: 30 };
   let playerPoly = [];
   let initialArea = 1;
   let currentArea = 1;
@@ -245,6 +247,8 @@
 
     px = 0; py = 30;
     pvx = 0; pvy = 0;
+    lastMoveDirX = 1; lastMoveDirY = 0;
+    lastSafe = { x: 0, y: 30 };
     playerPoly = window.PolyMath.makeOctagon(PRISM_R, Math.PI / 8);
     initialArea = window.PolyMath.area(playerPoly);
     currentArea = initialArea;
@@ -305,25 +309,84 @@
     bannerTimer = dur;
   }
 
+  function getPlayerBounds() {
+    const b = window.PolyMath.bbox(playerPoly);
+    const pad = 6;
+    const minX = -ARENA_W + pad - b.minX;
+    const maxX = ARENA_W - pad - b.maxX;
+    const minY = -ARENA_H + pad - b.minY;
+    const maxY = ARENA_H - pad - b.maxY;
+    const cx = (b.minX + b.maxX) * 0.5;
+    const cy = (b.minY + b.maxY) * 0.5;
+    const radius = Math.max(22, Math.max(b.width, b.height) * 0.5);
+    return {
+      minX: minX > maxX ? 0 : minX,
+      maxX: minX > maxX ? 0 : maxX,
+      minY: minY > maxY ? 0 : minY,
+      maxY: minY > maxY ? 0 : maxY,
+      cx,
+      cy,
+      radius,
+      bbox: b
+    };
+  }
+
+  function clampPlayerPos(x, y) {
+    const b = getPlayerBounds();
+    return {
+      x: Math.max(b.minX, Math.min(b.maxX, x)),
+      y: Math.max(b.minY, Math.min(b.maxY, y))
+    };
+  }
+
+  function getPlayerMaxSpeed() {
+    return 390 * (1 + (1 - integrityPct() / 100) * 0.28);
+  }
+
+  function resetKeys() {
+    keys.left = false;
+    keys.right = false;
+    keys.up = false;
+    keys.down = false;
+  }
+
   // ===== Beat-Synced Phase Blink =====
   function triggerDash() {
     if (state !== 'playing' || dashCooldown > 0 || dashTimer > 0) return;
+    const bounds = getPlayerBounds();
     let dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     let dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
     if (invertActive) { dx = -dx; dy = -dy; }
+
     if (dx === 0 && dy === 0) {
-      const m = Math.hypot(pvx, pvy);
-      if (m > 10) { dx = pvx / m; dy = pvy / m; }
-      else { dx = 1; dy = 0; }
-    } else {
-      const m = Math.hypot(dx, dy);
-      dx /= m; dy /= m;
+      if (pointerActive && pointerTarget) {
+        const tx = invertActive ? -pointerTarget.x : pointerTarget.x;
+        const ty = invertActive ? -pointerTarget.y : pointerTarget.y;
+        dx = tx - px;
+        dy = ty - py;
+      } else if (Math.hypot(pvx, pvy) > 20) {
+        dx = pvx; dy = pvy;
+      } else {
+        dx = lastMoveDirX; dy = lastMoveDirY;
+      }
     }
-    dashDirX = dx;
-    dashDirY = dy;
+    const m = Math.hypot(dx, dy);
+    if (m > 0.001) { dx /= m; dy /= m; }
+    else { dx = 1; dy = 0; }
+
+    // Reflect away from arena walls if dashing straight into a boundary
+    if (dx < -0.2 && px <= bounds.minX + 8) dx = Math.abs(dx);
+    if (dx > 0.2 && px >= bounds.maxX - 8) dx = -Math.abs(dx);
+    if (dy < -0.2 && py <= bounds.minY + 8) dy = Math.abs(dy);
+    if (dy > 0.2 && py >= bounds.maxY - 8) dy = -Math.abs(dy);
+    const m2 = Math.hypot(dx, dy) || 1;
+    dashDirX = dx / m2;
+    dashDirY = dy / m2;
+    lastMoveDirX = dashDirX;
+    lastMoveDirY = dashDirY;
     dashTimer = 0.14;
 
-    // Check PERFECT SYNC timing against nearest beat drop (±100ms)
+    // Check PERFECT SYNC timing against nearest beat drop (±105ms)
     const distToBeat = Math.min(beatAccum, beatPeriod - beatAccum);
     const isPerfect = distToBeat <= 0.105;
     if (isPerfect) {
@@ -341,41 +404,90 @@
     }
   }
 
-  // ===== Rhythm Laser Pattern Generator =====
+  // ===== Fairness-Guaranteed Rhythm Laser Pattern Generator =====
+  // Every real laser in a wave strictly clears a reachable 2D safe circle
+  // larger than the player's live polygon bbox!
   function spawnBeatWave() {
     const s = currentSector();
     const diff = selectedDiff;
     const isGhost = () => s >= 3 && Math.random() < diff.ghostChance;
     const isInvis = () => s >= 2 && Math.random() < diff.invisChance;
-    const teleBeats = s >= 4 ? (diff.id === 'extreme' ? 1.15 : 1.45) : (diff.id === 'easy' ? 2.1 : 1.65);
+    const teleBeats = s >= 4
+      ? (diff.id === 'extreme' ? 1.55 : 1.75)
+      : (diff.id === 'easy' ? 2.2 : 1.85);
     const teleSec = teleBeats * beatPeriod;
+
+    const bounds = getPlayerBounds();
+    const safeMargin = diff.id === 'easy' ? 40 : (diff.id === 'normal' ? 30 : (diff.id === 'hard' ? 22 : 16));
+    const safeR = bounds.radius + safeMargin;
+    const maxSpeed = getPlayerMaxSpeed();
+    const maxReach = Math.max(90, maxSpeed * 0.6 * teleSec);
+
+    // Pick a reachable safe 2D center inside actual arena bounds
+    const loX = Math.max(bounds.minX, lastSafe.x - maxReach);
+    const hiX = Math.min(bounds.maxX, lastSafe.x + maxReach);
+    const loY = Math.max(bounds.minY, lastSafe.y - maxReach * 0.85);
+    const hiY = Math.min(bounds.maxY, lastSafe.y + maxReach * 0.85);
+    let sx = loX + Math.random() * Math.max(0, hiX - loX);
+    let sy = loY + Math.random() * Math.max(0, hiY - loY);
+    if (Math.hypot(sx - px, sy - py) < 42) {
+      const ang = Math.random() * Math.PI * 2;
+      sx = Math.max(loX, Math.min(hiX, px + Math.cos(ang) * 76));
+      sy = Math.max(loY, Math.min(hiY, py + Math.sin(ang) * 62));
+    }
+    const safeWorldX = sx + bounds.cx;
+    const safeWorldY = sy + bounds.cy;
+    lastSafe = { x: sx, y: sy };
 
     const addLaser = (ox, oy, angle, opts = {}) => {
       const dur = opts.dur || teleSec;
+      const isGhostBeam = !!opts.ghost;
+      let tx = ox;
+      let ty = oy;
+
+      if (!isGhostBeam) {
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const nx = -dy;
+        const ny = dx;
+        const signedD = nx * (safeWorldX - tx) + ny * (safeWorldY - ty);
+        if (Math.abs(signedD) < safeR) {
+          if (opts.strictSkip) return false;
+          // Push line along its normal cleanly outside the safe circle
+          const pushSign = signedD >= 0 ? -1 : 1;
+          const shift = (safeR - Math.abs(signedD) + 10) * pushSign;
+          tx += nx * shift;
+          ty += ny * shift;
+        }
+      }
+
       lasers.push({
-        ox,
-        oy,
+        ox: tx,
+        oy: ty,
         dx: Math.cos(angle),
         dy: Math.sin(angle),
         angle,
         teleTotal: dur,
         timer: dur,
-        invis: !!opts.invis && !opts.ghost,
-        ghost: !!opts.ghost,
+        invis: !!opts.invis && !isGhostBeam,
+        ghost: isGhostBeam,
         fired: false,
         lifeAfter: 0.22,
         heavy: !!opts.heavy
       });
+      return true;
     };
 
-    const addRotor = (cx, cy, startAng, angVel, lifeBeats, arms = 2) => {
+    const addRotor = (cx, cy, startAng, angVel, lifeBeats, arms = 1) => {
+      // Max 1 rotor at a time so players never get trapped between dual blenders
+      if (rotors.length >= 1) return;
       rotors.push({
         cx,
         cy,
         angle: startAng,
         angVel,
         arms,
-        warmup: beatPeriod * 1.35,
+        warmup: beatPeriod * 2.0,
         life: lifeBeats * beatPeriod,
         hitCooldown: 0
       });
@@ -384,99 +496,92 @@
     audio.playLaserCharge();
 
     if (s === 0) {
-      // BOOT: Single vertical or horizontal on-beat beam
+      // BOOT: Single vertical or horizontal on-beat beam aimed near player
       if (Math.random() < 0.5) {
-        addLaser(px + (Math.random() - 0.5) * 90, 0, Math.PI / 2);
+        addLaser(px + (Math.random() - 0.5) * 40, 0, Math.PI / 2);
       } else {
-        addLaser(0, py + (Math.random() - 0.5) * 70, 0);
+        addLaser(0, py + (Math.random() - 0.5) * 35, 0);
       }
     } else if (s === 1) {
-      // SYNC: Diagonal scissors + parallel corridors
-      const roll = Math.random();
-      if (roll < 0.55) {
-        const ang = (Math.random() < 0.5 ? 1 : -1) * (0.65 + Math.random() * 0.25);
-        addLaser(px + (Math.random() - 0.5) * 60, py + (Math.random() - 0.5) * 40, ang, { invis: isInvis() });
+      // SYNC: Diagonal slash or framed parallel corridor around safe point
+      if (Math.random() < 0.55) {
+        const ang = (Math.random() < 0.5 ? 1 : -1) * (0.62 + Math.random() * 0.26);
+        addLaser(px, py, ang, { invis: isInvis() });
       } else {
-        const ang = Math.random() < 0.5 ? 0 : Math.PI / 2;
-        const offset = diff.id === 'extreme' ? 68 : 82;
-        if (ang === 0) {
-          addLaser(0, py - offset, 0);
-          addLaser(0, py + offset, 0);
+        const isHoriz = Math.random() < 0.5;
+        if (isHoriz) {
+          addLaser(0, safeWorldY - safeR - 14, 0);
+          addLaser(0, safeWorldY + safeR + 14, 0);
         } else {
-          addLaser(px - offset, 0, Math.PI / 2);
-          addLaser(px + offset, 0, Math.PI / 2);
+          addLaser(safeWorldX - safeR - 14, 0, Math.PI / 2);
+          addLaser(safeWorldX + safeR + 14, 0, Math.PI / 2);
         }
       }
     } else if (s === 2) {
-      // ROTATE: Sweeping twin-blade rotor + supporting laser
-      if (rotors.length < (diff.id === 'extreme' ? 2 : 1)) {
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        const speed = (diff.id === 'extreme' ? 1.55 : 1.05) * dir;
-        addRotor(0, 0, Math.random() * Math.PI, speed, 5.5, diff.id === 'extreme' ? 2 : 1);
-      }
-      addLaser(px + (Math.random() - 0.5) * 80, py + (Math.random() - 0.5) * 60, Math.random() * Math.PI, {
-        invis: isInvis()
-      });
+      // ROTATE: 1 smooth sweeping rotor + 1 supporting beam outside safe zone
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const speed = (diff.id === 'extreme' ? 1.05 : 0.8) * dir;
+      addRotor(0, 0, Math.atan2(sy, sx) + Math.PI * 0.5, speed, 5.0, 1);
+      addLaser(px, py, Math.random() * Math.PI, { invis: isInvis(), strictSkip: rotors.length > 0 });
     } else if (s === 3) {
-      // GLITCH: Ghost fake lasers + invisible real cuts + invert curse!
+      // GLITCH: Ghost fake beam + invisible real beam + invert curse!
       if (diff.invertEnabled && !invertTriggered && distance < 140) {
         invertTriggered = true;
         invertActive = true;
-        invertTimer = 7.0;
+        invertTimer = 6.5;
         audio.playInvert();
         showBanner('SIGNAL INVERTED', 'invert', 2.4);
         glitchTimer = 0.45;
       }
       if (isGhost()) {
-        addLaser(px, py, Math.random() * Math.PI, { ghost: true, dur: teleSec * 0.9 });
+        addLaser(safeWorldX, safeWorldY, Math.random() * Math.PI, { ghost: true, dur: teleSec * 0.92 });
       }
-      addLaser(px + (Math.random() - 0.5) * 55, py + (Math.random() - 0.5) * 45, Math.random() * Math.PI, {
-        invis: true,
-        heavy: true
-      });
+      addLaser(px, py, Math.random() * Math.PI, { invis: true, heavy: true });
       if (diff.id === 'hard' || diff.id === 'extreme') {
-        addLaser(px + (Math.random() - 0.5) * 140, 0, Math.PI / 2, { dur: teleSec + beatPeriod * 0.35, invis: isInvis() });
+        const sideAng = Math.random() < 0.5 ? Math.PI / 2 : 0;
+        addLaser(safeWorldX + (sideAng === 0 ? 0 : (safeR + 28)), safeWorldY + (sideAng === 0 ? (safeR + 28) : 0), sideAng, {
+          dur: teleSec + beatPeriod * 0.3,
+          invis: isInvis(),
+          strictSkip: true
+        });
       }
     } else if (s === 4) {
-      // MATRIX: Criss-cross dynamic laser grids!
-      const spacing = diff.id === 'extreme' ? 105 : 128;
-      const offX = (Math.random() - 0.5) * 55;
-      const offY = (Math.random() - 0.5) * 45;
-      const vert = Math.random() < 0.5;
-      if (vert) {
-        addLaser(offX - spacing, 0, Math.PI / 2, { invis: isInvis() });
-        addLaser(offX + spacing, 0, Math.PI / 2, { invis: isInvis() });
-        addLaser(0, offY + (Math.random() < 0.5 ? -spacing * 0.5 : spacing * 0.5), 0, {
-          dur: teleSec + beatPeriod * 0.25,
+      // MATRIX: Criss-cross corridor strictly framing (safeWorldX, safeWorldY)!
+      if (Math.random() < 0.5) {
+        addLaser(safeWorldX - safeR - 14, 0, Math.PI / 2, { invis: isInvis() });
+        addLaser(safeWorldX + safeR + 14, 0, Math.PI / 2, { invis: isInvis() });
+        addLaser(0, safeWorldY + (safeWorldY > 0 ? -(safeR + 16) : (safeR + 16)), 0, {
+          dur: teleSec + beatPeriod * 0.2,
           heavy: true
         });
       } else {
-        addLaser(offX, offY, 0.72, { invis: isInvis() });
-        addLaser(offX, offY, -0.72, { invis: isInvis(), dur: teleSec + beatPeriod * 0.25 });
-        if (diff.id === 'extreme') {
-          addLaser(px, py, Math.PI / 2, { ghost: Math.random() < 0.35, invis: true });
+        addLaser(safeWorldX - safeR - 16, safeWorldY, 0.72, { invis: isInvis() });
+        addLaser(safeWorldX + safeR + 16, safeWorldY, -0.72, { invis: isInvis(), dur: teleSec + beatPeriod * 0.2 });
+        if (diff.id === 'extreme' && Math.random() < 0.45) {
+          addLaser(safeWorldX, safeWorldY, Math.PI / 2, { ghost: true, dur: teleSec * 0.85 });
         }
       }
     } else {
-      // OVERDRIVE: Max-intensity multi-angle barrage + rotor!
-      if (rotors.length < (diff.id === 'extreme' ? 2 : 1)) {
+      // OVERDRIVE: Intense rhythm barrage with guaranteed escape pocket
+      if (rotors.length === 0) {
         addRotor(
-          (Math.random() - 0.5) * 60,
-          (Math.random() - 0.5) * 40,
-          Math.random() * Math.PI,
-          (Math.random() < 0.5 ? 1 : -1) * (diff.id === 'extreme' ? 1.8 : 1.25),
+          0,
+          0,
+          Math.atan2(sy, sx) + Math.PI * 0.5,
+          (Math.random() < 0.5 ? 1 : -1) * (diff.id === 'extreme' ? 1.12 : 0.88),
           4.5,
           diff.id === 'extreme' ? 2 : 1
         );
       }
-      const count = diff.id === 'extreme' ? 3 : 2;
+      const maxBeams = rotors.length > 0 ? 1 : (diff.id === 'extreme' ? 2 : 2);
       const baseAng = Math.random() * Math.PI;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < maxBeams; i++) {
+        const ang = baseAng + i * (Math.PI * 0.5);
         addLaser(
-          px + (Math.random() - 0.5) * (i === 0 ? 40 : 120),
-          py + (Math.random() - 0.5) * (i === 0 ? 35 : 95),
-          baseAng + (i * Math.PI) / count,
-          { dur: teleSec + i * beatPeriod * 0.22, invis: isInvis(), heavy: i === 0 }
+          safeWorldX + Math.cos(ang + Math.PI * 0.5) * (safeR + 18),
+          safeWorldY + Math.sin(ang + Math.PI * 0.5) * (safeR + 18),
+          ang,
+          { dur: teleSec + i * beatPeriod * 0.24, invis: isInvis(), heavy: i === 0 }
         );
       }
     }
@@ -755,33 +860,42 @@
     }
 
     // 2D Player Movement
-    const pct = integrityPct();
-    const maxSpeed = 365 * (1 + (1 - pct / 100) * 0.25);
+    const maxSpeed = getPlayerMaxSpeed();
     dashCooldown = Math.max(0, dashCooldown - dt);
     dashBtn.classList.toggle('cooling', dashCooldown > 0);
 
     if (dashTimer > 0) {
       dashTimer -= dt;
-      pvx = dashDirX * 760;
-      pvy = dashDirY * 760;
+      pvx = dashDirX * 820;
+      pvy = dashDirY * 820;
       afterimages.push({ x: px, y: py, poly: playerPoly, alpha: 0.6 });
     } else if (pointerActive && pointerTarget) {
       const tx = invertActive ? -pointerTarget.x : pointerTarget.x;
       const ty = invertActive ? -pointerTarget.y : pointerTarget.y;
-      pvx = Math.max(-maxSpeed * 1.35, Math.min(maxSpeed * 1.35, (tx - px) * 14));
-      pvy = Math.max(-maxSpeed * 1.35, Math.min(maxSpeed * 1.35, (ty - py) * 14));
+      pvx = Math.max(-maxSpeed * 1.4, Math.min(maxSpeed * 1.4, (tx - px) * 15));
+      pvy = Math.max(-maxSpeed * 1.4, Math.min(maxSpeed * 1.4, (ty - py) * 15));
+      if (Math.hypot(pvx, pvy) > 25) {
+        const m = Math.hypot(pvx, pvy);
+        lastMoveDirX = pvx / m;
+        lastMoveDirY = pvy / m;
+      }
     } else {
       let ix = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
       let iy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
       if (invertActive) { ix = -ix; iy = -iy; }
       const len = Math.hypot(ix, iy);
-      if (len > 0) { ix /= len; iy /= len; }
-      pvx += (ix * maxSpeed - pvx) * Math.min(1, dt * 17);
-      pvy += (iy * maxSpeed - pvy) * Math.min(1, dt * 17);
+      if (len > 0) {
+        ix /= len; iy /= len;
+        lastMoveDirX = ix;
+        lastMoveDirY = iy;
+      }
+      pvx += (ix * maxSpeed - pvx) * Math.min(1, dt * 19);
+      pvy += (iy * maxSpeed - pvy) * Math.min(1, dt * 19);
     }
 
-    px = Math.max(-ARENA_W + 24, Math.min(ARENA_W - 24, px + pvx * dt));
-    py = Math.max(-ARENA_H + 24, Math.min(ARENA_H - 24, py + pvy * dt));
+    const clamped = clampPlayerPos(px + pvx * dt, py + pvy * dt);
+    px = clamped.x;
+    py = clamped.y;
 
     for (let i = afterimages.length - 1; i >= 0; i--) {
       afterimages[i].alpha -= dt * 4.2;
@@ -817,7 +931,7 @@
             const ang = r.angle + (a * Math.PI) / r.arms;
             const didCut = applyLineCut(r.cx, r.cy, Math.cos(ang), Math.sin(ang), 2.0);
             if (didCut) {
-              r.hitCooldown = 0.38;
+              r.hitCooldown = 0.6;
               if (state !== 'playing') return;
               break;
             }
@@ -983,7 +1097,7 @@
       const t = 1 - lz.timer / lz.teleTotal; // 0 -> 1
       let alpha = 0.86;
       if (lz.invis && lz.timer < lz.teleTotal * 0.48) {
-        alpha = Math.max(0.03, (lz.timer / (lz.teleTotal * 0.48)) * 0.25);
+        alpha = Math.max(0.14, (lz.timer / (lz.teleTotal * 0.48)) * 0.36);
       }
       if (lz.ghost && t > 0.55) {
         alpha *= 0.35 + Math.sin(elapsed * 60) * 0.3;
@@ -1080,7 +1194,15 @@
         }
         ctx.restore();
       }
-      // Hub
+      // Hub + clear spin direction arrow during warmup
+      if (isWarm) {
+        const spinDir = r.angVel >= 0 ? 1 : -1;
+        ctx.strokeStyle = '#ffbb66';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26 * s, r.angle, r.angle + spinDir * 1.15, spinDir < 0);
+        ctx.stroke();
+      }
       ctx.fillStyle = isWarm ? '#ff9944' : '#ff2a85';
       ctx.beginPath();
       ctx.arc(0, 0, 10 * s, 0, Math.PI * 2);
@@ -1153,6 +1275,19 @@
     }
 
     ctx.restore();
+
+    // Subtle target reticle when dragging (in arena coords, makes inverted pointer crystal clear)
+    if (pointerActive && pointerTarget && state === 'playing') {
+      const rx = (invertActive ? -pointerTarget.x : pointerTarget.x) * s;
+      const ry = (invertActive ? -pointerTarget.y : pointerTarget.y) * s;
+      ctx.save();
+      ctx.strokeStyle = invertActive ? '#ff99d6' : 'rgba(0, 240, 255, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   function drawShards() {
@@ -1218,13 +1353,21 @@
 
   function updatePointer(clientX, clientY) {
     const s = getScale();
-    const lx = (clientX - W * 0.5) / s;
-    const ly = (clientY - H * 0.5) / s;
+    const dx = clientX - W * 0.5;
+    const dy = clientY - H * 0.5;
+    // Un-rotate by -camRoll so pointer dragging stays 1:1 with cursor/finger
+    const cos = Math.cos(-camRoll);
+    const sin = Math.sin(-camRoll);
+    const lx = (dx * cos - dy * sin) / s;
+    const ly = (dx * sin + dy * cos) / s;
     pointerTarget = {
-      x: Math.max(-ARENA_W + 24, Math.min(ARENA_W - 24, lx)),
-      y: Math.max(-ARENA_H + 24, Math.min(ARENA_H - 24, ly))
+      x: Math.max(-ARENA_W, Math.min(ARENA_W, lx)),
+      y: Math.max(-ARENA_H, Math.min(ARENA_H, ly))
     };
   }
+
+  window.addEventListener('blur', resetKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetKeys(); });
 
   canvas.addEventListener('pointerdown', e => {
     if (state !== 'playing') return;

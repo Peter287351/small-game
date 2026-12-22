@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>霓虹核心 · 赛博激光切片</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="stage">
+    <canvas id="gameCanvas"></canvas>
+    <div class="scanlines"></div>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-group">
+        <div class="hud-card integrity-wrap">
+          <div class="hud-label">CORE INTEGRITY</div>
+          <div id="integrityVal" class="hud-value">100.0%</div>
+          <div class="bar-track">
+            <div id="integrityBar" class="bar-fill"></div>
+            <div id="thresholdMark" class="bar-threshold" style="left: 10%"></div>
+          </div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">TO AI CORE</div>
+          <div id="distVal" class="hud-value cyan">300m</div>
+        </div>
+        <div id="sectorBadge" class="sector-badge">SEC 01 · BOOT</div>
+        <div id="bpmPill" class="bpm-pill">128 BPM</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-card" id="syncCard" style="display:none;">
+          <div class="hud-label">SYNC / GRAZE</div>
+          <div id="syncVal" class="hud-value cyan">0</div>
+        </div>
+        <button id="muteBtn" class="hud-btn" title="静音/开启音效">🔊</button>
+        <button id="restartBtn" class="hud-btn" title="重开 (R)">重来</button>
+        <button id="menuBtn" class="hud-btn">难度</button>
+      </div>
+    </div>
+
+    <div id="syncBanner" class="sync-banner invert">SIGNAL INVERTED</div>
+
+    <!-- Bottom Progress -->
+    <div id="progressStrip" class="progress-strip hidden">
+      <div class="prog-track">
+        <div id="progFill" class="prog-fill"></div>
+      </div>
+      <div class="prog-ticks">
+        <span>300 BOOT</span>
+        <span>250 SYNC</span>
+        <span>200 ROTATE</span>
+        <span>150 GLITCH</span>
+        <span>100 MATRIX</span>
+        <span>50 OVERDRIVE</span>
+        <span>0 IMPACT</span>
+      </div>
+    </div>
+
+    <!-- Mobile Phase Blink Button -->
+    <button id="dashBtn" class="dash-btn" type="button">PHASE</button>
+
+    <!-- Start / Difficulty Overlay -->
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <a class="back-link" href="../../index.html">← 返回双游大厅</a>
+        <div class="title-kicker">CYBERNETIC · RHYTHM SLICER</div>
+        <h1>霓虹核心 · 赛博激光切片</h1>
+        <p class="subtitle">
+          全息棱晶突进 300 米直撞失控 AI 核心。躲避<strong>踩着电子节拍降落</strong>的激光刃、旋转切割扇叶与虚影矩阵！<br>
+          支持<strong>完整 2D 平面走位</strong>（左右 + 上下），被击中将<strong>熔切真实棱晶面积</strong>；卡节拍按空格触发 <strong>PERFECT SYNC</strong>！
+        </p>
+
+        <div id="diffGrid" class="diff-grid"></div>
+
+        <div class="mod-row">
+          <label class="toggle">
+            <input type="checkbox" id="noHitToggle">
+            <span>一命无伤（被切即崩解 · 100% 极意）</span>
+          </label>
+          <span class="controls-tip">WASD / 方向键 2D 移动 · 空格/Shift 相位闪避 · 鼠标/触控拖拽</span>
+        </div>
+
+        <button id="startBtn" class="primary-btn" type="button">LINK START</button>
+      </div>
+    </div>
+
+    <!-- Result Overlay -->
+    <div id="resultOverlay" class="overlay hidden">
+      <div class="panel">
+        <div id="resultBadge" class="result-badge win">CORE BREACHED</div>
+        <h1 id="resultTitle" style="font-size: 30px; margin-bottom: 4px;">AI 核心已击碎！</h1>
+        <p id="resultSub" class="subtitle" style="margin-bottom: 10px;"></p>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="label">剩余棱晶</div>
+            <div id="resPct" class="val cyan">0%</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">评级</div>
+            <div id="resRank" class="val">S</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">擦弹 / PERFECT</div>
+            <div id="resSkill" class="val cyan">0 / 0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">达成难度</div>
+            <div id="resDiff" class="val" style="font-size:17px;">OVERCLOCK</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">被切次数</div>
+            <div id="resHits" class="val magenta">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">本难最高</div>
+            <div id="resBest" class="val">0%</div>
+          </div>
+        </div>
+
+        <button id="retryBtn" class="primary-btn" type="button">RETRY (R)</button>
+        <div class="secondary-row">
+          <button id="changeDiffBtn" class="secondary-btn" type="button">切换难度</button>
+          <a class="secondary-btn" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../shared/geometry.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

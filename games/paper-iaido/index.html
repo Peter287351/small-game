@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>和风居合 · 纸人突围</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="stage">
+    <canvas id="gameCanvas"></canvas>
+    <div class="grain"></div>
+
+    <!-- Top HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-group">
+        <div class="hud-card integrity-wrap">
+          <div class="hud-label">纸身残量</div>
+          <div id="integrityVal" class="hud-value">100.0%</div>
+          <div class="bar-track">
+            <div id="integrityBar" class="bar-fill"></div>
+            <div id="thresholdMark" class="bar-threshold" style="left: 10%"></div>
+          </div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">距武士</div>
+          <div id="distVal" class="hud-value gold">3.00m</div>
+        </div>
+        <div id="phaseBadge" class="phase-badge">序之型 · 单刀</div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-card" id="grazeCard" style="display:none;">
+          <div class="hud-label">擦刃</div>
+          <div id="grazeVal" class="hud-value gold">0</div>
+        </div>
+        <button id="muteBtn" class="hud-btn" title="静音/开启音效">🔊</button>
+        <button id="restartBtn" class="hud-btn" title="重开 (R)">重来</button>
+        <button id="menuBtn" class="hud-btn">难度</button>
+      </div>
+    </div>
+
+    <!-- Mirror curse alert -->
+    <div id="curseBanner" class="curse-banner">幻惑 · 左右反转</div>
+
+    <!-- Bottom distance progress -->
+    <div id="progressStrip" class="progress-strip hidden">
+      <div class="prog-track">
+        <div id="progFill" class="prog-fill"></div>
+      </div>
+      <div class="prog-ticks">
+        <span>3.0m 序</span>
+        <span>2.5m 破</span>
+        <span>2.0m 双</span>
+        <span>1.5m 幻</span>
+        <span>1.0m 灭</span>
+        <span>0.5m 终</span>
+        <span>0m 贯体</span>
+      </div>
+    </div>
+
+    <!-- Mobile / Touch Dash Button -->
+    <button id="dashBtn" class="dash-btn" type="button">瞬步</button>
+
+    <!-- Title / Difficulty Select Overlay -->
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <div class="seal-corner">居合<br>斩</div>
+        <a class="back-link" href="../../index.html">← 返回双游大厅</a>
+        <div class="title-kicker">SHIKIGAMI · IAIDO</div>
+        <h1>和风居合 · 纸人突围</h1>
+        <p class="subtitle">
+          化身灵符纸人，沿神社长桥突进 3 米，直面暗影居合武士。<br>
+          每一刀都会<strong>真实裁剪你的纸身</strong>；纸张越薄，移速越快！撑过红月刀阵，反撞击碎武士斗笠！
+        </p>
+
+        <div id="diffGrid" class="diff-grid"></div>
+
+        <div class="mod-row">
+          <label class="toggle">
+            <input type="checkbox" id="noHitToggle">
+            <span>一命无伤（被削即碎 · 极意挑战）</span>
+          </label>
+          <span class="controls-tip">A/D 或 ←/→ 移动 · 空格/Shift 瞬步 · 触控/鼠标拖拽</span>
+        </div>
+
+        <button id="startBtn" class="primary-btn" type="button">拔刀突围</button>
+      </div>
+    </div>
+
+    <!-- Result Overlay -->
+    <div id="resultOverlay" class="overlay hidden">
+      <div class="panel">
+        <div id="resultCorner" class="seal-corner">完</div>
+        <div id="resultStamp" class="result-stamp win">贯体制胜</div>
+        <h1 id="resultTitle" style="font-size: 30px; margin-bottom: 4px;">武士斗笠已碎！</h1>
+        <p id="resultSub" class="subtitle" style="margin-bottom: 10px;"></p>
+
+        <div class="stat-grid">
+          <div class="stat-box">
+            <div class="label">剩余纸身</div>
+            <div id="resPct" class="val vermilion">0%</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">评级</div>
+            <div id="resRank" class="val">S</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">擦刃 / 瞬步</div>
+            <div id="resSkill" class="val">0 / 0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">达成难度</div>
+            <div id="resDiff" class="val" style="font-size:18px;">修罗</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">挨刀次数</div>
+            <div id="resHits" class="val">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">本难最高</div>
+            <div id="resBest" class="val">0%</div>
+          </div>
+        </div>
+
+        <button id="retryBtn" class="primary-btn" type="button">再战一局 (R)</button>
+        <div class="secondary-row">
+          <button id="changeDiffBtn" class="secondary-btn" type="button">切换难度</button>
+          <a class="secondary-btn" href="../../index.html">返回大厅</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../shared/geometry.js"></script>
+  <script src="../../shared/storage.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

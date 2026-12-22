@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>斩击双游 · 和风居合 × 霓虹核心</title>
+  <style>
+    :root {
+      --ink: #14100f;
+      --paper: #f3ead8;
+      --vermilion: #c93428;
+      --cyan: #00f0ff;
+      --magenta: #ff2a85;
+      --night: #080614;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      min-height: 100%;
+      background: #0d0a12;
+      color: #f4f2ee;
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    }
+
+    .wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 22px 46px;
+      background:
+        radial-gradient(circle at 18% 24%, rgba(201, 52, 40, 0.24), transparent 44%),
+        radial-gradient(circle at 82% 76%, rgba(0, 240, 255, 0.2), transparent 46%),
+        radial-gradient(circle at 75% 20%, rgba(255, 42, 133, 0.16), transparent 42%),
+        #0b0912;
+    }
+
+    header {
+      text-align: center;
+      max-width: 760px;
+      margin-bottom: 34px;
+    }
+
+    .kicker {
+      display: inline-block;
+      font-size: 12px;
+      letter-spacing: 0.34em;
+      font-weight: 800;
+      color: rgba(255, 255, 255, 0.7);
+      margin-bottom: 10px;
+      padding: 4px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 50px);
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      margin-bottom: 10px;
+      background: linear-gradient(90deg, #f3ead8 0%, #ef5a4a 42%, #00f0ff 68%, #ff2a85 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    header p {
+      font-size: 15px;
+      line-height: 1.65;
+      color: rgba(240, 236, 228, 0.76);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      width: min(1040px, 100%);
+    }
+
+    .card {
+      position: relative;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 30px 28px 26px;
+      text-decoration: none;
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+      min-height: 410px;
+    }
+
+    .card:hover {
+      transform: translateY(-6px);
+    }
+
+    /* Card 1: Wafuu Paper Iaido */
+    .card.wafuu {
+      background:
+        radial-gradient(circle at 82% 22%, rgba(201, 52, 40, 0.38) 0%, rgba(201, 52, 40, 0) 42%),
+        linear-gradient(165deg, #f4ebda 0%, #e5d4b5 62%, #d5be98 100%);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      outline: 2px solid var(--vermilion);
+      outline-offset: -8px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+      font-family: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    }
+
+    .card.wafuu:hover {
+      box-shadow: 0 28px 64px rgba(201, 52, 40, 0.35), 0 0 0 2px var(--vermilion);
+    }
+
+    /* Card 2: Neon Core */
+    .card.neon {
+      background:
+        linear-gradient(160deg, rgba(16, 12, 38, 0.96) 0%, rgba(8, 6, 20, 0.98) 100%);
+      color: #eef6ff;
+      border: 1.5px solid rgba(0, 240, 255, 0.55);
+      box-shadow: 0 0 36px rgba(0, 240, 255, 0.16), 0 22px 54px rgba(0, 0, 0, 0.6);
+    }
+
+    .card.neon:hover {
+      border-color: var(--magenta);
+      box-shadow: 0 0 42px rgba(255, 42, 133, 0.32), 0 0 22px rgba(0, 240, 255, 0.28);
+    }
+
+    .deco {
+      position: absolute;
+      pointer-events: none;
+    }
+
+    .wafuu-moon {
+      top: 22px;
+      right: 24px;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #e24c3b 0%, #aa2218 100%);
+      opacity: 0.9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff6e6;
+      font-weight: 900;
+      font-size: 22px;
+      letter-spacing: 0.1em;
+      box-shadow: 0 6px 22px rgba(170, 34, 24, 0.35);
+    }
+
+    .neon-ring {
+      top: 22px;
+      right: 24px;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.5), inset 0 0 18px rgba(255, 42, 133, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 0.14em;
+    }
+
+    .card-tag {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.28em;
+      margin-bottom: 8px;
+    }
+
+    .wafuu .card-tag { color: var(--vermilion); }
+    .neon .card-tag { color: var(--magenta); }
+
+    .card h2 {
+      font-size: clamp(21px, 2.25vw, 27px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+      padding-right: 88px;
+      white-space: nowrap;
+    }
+
+    .card p {
+      font-size: 14px;
+      line-height: 1.65;
+      margin-bottom: 18px;
+      opacity: 0.88;
+    }
+
+    .feat-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+      margin-bottom: 20px;
+    }
+
+    .feat-list li::before {
+      margin-right: 8px;
+      font-weight: 900;
+    }
+
+    .wafuu .feat-list li::before { content: "✦"; color: var(--vermilion); }
+    .neon .feat-list li::before { content: "▸"; color: var(--cyan); }
+
+    .records {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin-bottom: 18px;
+    }
+
+    .rec-pill {
+      padding: 6px 4px;
+      border-radius: 5px;
+      text-align: center;
+      font-size: 11px;
+    }
+
+    .wafuu .rec-pill {
+      background: rgba(23, 18, 15, 0.09);
+      border: 1px solid rgba(23, 18, 15, 0.18);
+    }
+
+    .neon .rec-pill {
+      background: rgba(0, 240, 255, 0.07);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+    }
+
+    .rec-pill .d { font-weight: 800; opacity: 0.85; }
+    .rec-pill .v { font-size: 12px; font-weight: 900; margin-top: 2px; }
+    .wafuu .rec-pill.hard .v { color: var(--vermilion); }
+    .neon .rec-pill.hard .v { color: var(--magenta); }
+
+    .cta {
+      width: 100%;
+      padding: 13px 16px;
+      text-align: center;
+      font-weight: 900;
+      font-size: 16px;
+      letter-spacing: 0.22em;
+      border-radius: 5px;
+      transition: filter 0.15s;
+    }
+
+    .wafuu .cta {
+      background: var(--vermilion);
+      color: #fff8ee;
+      border: 2px solid var(--ink);
+      box-shadow: 0 4px 0 var(--ink);
+    }
+
+    .neon .cta {
+      background: linear-gradient(90deg, var(--magenta), #9b2dff, #00b8ff);
+      color: #fff;
+      box-shadow: 0 0 22px rgba(0, 240, 255, 0.35);
+    }
+
+    footer {
+      margin-top: 28px;
+      font-size: 12px;
+      color: rgba(240, 236, 228, 0.5);
+      text-align: center;
+      line-height: 1.7;
+    }
+
+    @media (max-width: 820px) {
+      .cards { grid-template-columns: 1fr; }
+      .card { min-height: auto; padding: 24px 20px; }
+      .card h2 { white-space: normal; }
+      .records { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="kicker">ZANGEKI · DUO COLLECTION</div>
+      <h1>斩击双游 · 极限切片挑战</h1>
+      <p>
+        致敬《斩击豆腐》的<strong>真实几何切片躲避</strong>双作。<br>
+        内置 4 档可选难度与「一命无伤」开关 —— 最高难度（<strong>修罗 / OVERCLOCK</strong>）全面超越原作！
+      </p>
+    </header>
+
+    <div class="cards">
+      <!-- Game 2: Paper Iaido -->
+      <a class="card wafuu" href="games/paper-iaido/index.html">
+        <div class="deco wafuu-moon">居合</div>
+        <div>
+          <div class="card-tag">GAME 01 · UKIYO-E / SUMI-E</div>
+          <h2>和风居合 · 纸人突围</h2>
+          <p>扮演灵符纸人沿神社长桥突进 3 米，直面暗影武士。每一刀都会真实裁掉纸角，纸张越薄移动越快！</p>
+          <ul class="feat-list">
+            <li>真实凸多边形裁剪 + 纸屑物理飞溅与朱砂刀痕</li>
+            <li>6 段升级：单刀 → 斜斩 → 二刀 → 假刀虚晃 → 网格 → 修罗狂斩</li>
+            <li>最高「修罗」：40% 残量门槛 + 隐形斩 + <strong>幻惑左右反转</strong> + 动态变速</li>
+            <li>纯 Web Audio 合成太鼓心跳、拔刀清响与撕纸音效</li>
+          </ul>
+        </div>
+        <div>
+          <div id="rec-paper-iaido" class="records"></div>
+          <div class="cta">拔刀突围</div>
+        </div>
+      </a>
+
+      <!-- Game 3: Neon Core -->
+      <a class="card neon" href="games/neon-core/index.html">
+        <div class="deco neon-ring">158<br>BPM</div>
+        <div>
+          <div class="card-tag">GAME 02 · SYNTHWAVE / RHYTHM</div>
+          <h2>霓虹核心 · 赛博激光切片</h2>
+          <p>驾驶全息棱晶穿过 300 米电音数据隧道，全 2D 平面走位躲避踩着节拍降落的激光刃与旋转切割扇叶。</p>
+          <ul class="feat-list">
+            <li>实时熔切八角棱晶 + Glitch 故障特效与霓虹碎晶</li>
+            <li>内置电子乐节拍器（114～158 BPM），激光严格卡点出招</li>
+            <li>卡节拍按空格触发 <strong>PERFECT SYNC</strong> 缩短闪避冷却</li>
+            <li>最高「OVERCLOCK」：40% 门槛 + 信号反转 + 视角滚转 + 零喘息终段</li>
+          </ul>
+        </div>
+        <div>
+          <div id="rec-neon-core" class="records"></div>
+          <div class="cta">LINK START</div>
+        </div>
+      </a>
+    </div>
+
+    <footer>
+      纯本地 HTML5 + Canvas + Web Audio 零依赖运行（支持 PC 键盘 / 鼠标拖拽 / 手机触控）· 进度自动保存至浏览器 localStorage<br>
+      参考灵感：<a href="https://zangeki-tofu.kumao.app/" target="_blank" rel="noopener" style="color: rgba(0, 240, 255, 0.72);">zangeki-tofu.kumao.app</a>
+    </footer>
+  </div>
+
+  <script src="shared/storage.js"></script>
+  <script>
+    (function () {
+      const specs = {
+        'paper-iaido': [
+          { id: 'easy', label: '见习' },
+          { id: 'normal', label: '师范' },
+          { id: 'hard', label: '鬼斧' },
+          { id: 'shura', label: '修罗', hard: true }
+        ],
+        'neon-core': [
+          { id: 'easy', label: 'EASY' },
+          { id: 'normal', label: 'NORMAL' },
+          { id: 'hard', label: 'HARD' },
+          { id: 'extreme', label: 'OVERCLOCK', hard: true }
+        ]
+      };
+
+      Object.keys(specs).forEach(gameId => {
+        const container = document.getElementById('rec-' + gameId);
+        const summary = window.DuoStorage.getGameSummary(gameId);
+        container.innerHTML = specs[gameId].map(d => {
+          const rec = summary[d.id];
+          const val = rec
+            ? (rec.cleared ? `${rec.bestClearPct.toFixed(0)}% ${rec.bestRank}${rec.noHit ? '👑' : ''}` : `未通 ${rec.bestPct.toFixed(0)}%`)
+            : '—';
+          return `<div class="rec-pill${d.hard ? ' hard' : ''}"><div class="d">${d.label}</div><div class="v">${val}</div></div>`;
+        }).join('');
+      });
+    })();
+  </script>
+</body>
+</html>
